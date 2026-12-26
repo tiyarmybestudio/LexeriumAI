@@ -1797,6 +1797,15 @@ textarea::placeholder { color: #555e78; }
   async function checkExistingSession() {
     try {
       const res = await fetch("/api/auth/me", { credentials: "include" });
+      // Tamu: jangan simpan data apa pun. Cookie limit pesan (httpOnly) tetap dipegang server.
+      if (res.status === 401) {
+        ["lx_username", "lx_avatar", "lx_msg_count"].forEach(k => localStorage.removeItem(k));
+        username = "User";
+        avatarDataUrl = null;
+        updateAvatarUI();
+        updateAccountPanelUI();
+        return;
+      }
       if (!res.ok) return;
       const data = await res.json();
       if (data.success && data.user) {
