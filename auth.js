@@ -18,6 +18,14 @@ export async function verifyGoogleCredential(credential) {
   const payload = ticket.getPayload();
 
   let user = await User.findOne({ googleId: payload.sub });
+  if (!user && payload.email_verified) {
+    // Akun yang dibuat lewat link email dipakai lagi, bukan diduplikat.
+    user = await User.findOneAndUpdate(
+      { googleId: `email:${payload.email.toLowerCase()}` },
+      { googleId: payload.sub },
+      { new: true }
+    );
+  }
   if (!user) {
     user = await User.create({
       googleId: payload.sub,
@@ -62,4 +70,39 @@ export function clearSessionCookie(res) {
   } else {
     res.setHeader("Set-Cookie", [existing, expired]);
   }
+}
+
+// ===== LOGIN LEWAT LINK EMAIL =====
+export function createEmailToken(email) {
+  return jwt.sign({ email, purpose: "email-login" }, process.env.JWT_SECRET, { expiresIn: "15m" });
+}
+
+// Melempar error kalau token tidak valid, kedaluwarsa, atau bukan token login email.
+export function readEmailToken(token) {
+  const decoded = jwt.verify(token, process.env.JWT_SECRET);
+  if (decoded.purpose !== "email-login") throw new Error("Token bukan untuk login email");
+  return decoded.email;
+}
+
+export async function findOrCreateEmailUser(email) {
+  return (
+    (await User.findOne({ email })) ||
+    (await User.create({ googleId: `email:${email}`, email, name: email.split("@")[0] }))
+  );
+}
+
+// Kirim link lewat Brevo (HTTP API, tanpa dependency tambahan).
+export async function sendLoginEmail(email, link) {
+  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: { "api-key": process.env.BREVO_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      sender: { name: "Lexerium AI", email: process.env.EMAIL_FROM },
+      to: [{ email }],
+      subject: "Link login Lexerium AI",
+      textContent: `Klik link ini untuk login (berlaku 15 menit):\n\n${link}\n\nAbaikan email ini kalau kamu tidak memintanya.`,
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) throw new Error(`Brevo HTTP ${res.status}: ${await res.text()}`);
 }

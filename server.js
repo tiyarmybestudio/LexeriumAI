@@ -7,6 +7,10 @@ import { chat } from "./ai.js";
 import { connectDB } from "./db.js";
 import {
   verifyGoogleCredential,
+  createEmailToken,
+  readEmailToken,
+  findOrCreateEmailUser,
+  sendLoginEmail,
   createSessionToken,
   getUserFromSession,
   toPublicUser,
@@ -25,6 +29,10 @@ const __dirname = path.dirname(__filename);
 
 const PORT = process.env.PORT || 3000;
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+// Alamat link email diambil dari env, bukan header Host, supaya tidak bisa dipalsukan.
+const APP_URL = process.env.APP_URL || "https://lexerium-ai.vercel.app";
+// shortcut: jeda kirim hanya per instance, pakai penyimpanan bersama kalau disalahgunakan.
+const lastEmailSent = new Map();
 
 // =========================
 // ERROR / DEBUG LOGGER
@@ -96,7 +104,7 @@ const CONVERSATION_MESSAGES_RE = /^\/api\/conversations\/([a-fA-F0-9]{24})\/mess
 
 const server = http.createServer((req, res) => {
   // REQUEST LOGGER
-  logInfo("Request", `${req.method} ${req.url}`);
+  logInfo("Request", `${req.method} ${req.url.split("?")[0]}`);
 
   // =========================
   // MENAMPILKAN WEBSITE
@@ -147,6 +155,55 @@ const server = http.createServer((req, res) => {
       } catch (err) {
         logError("Google authentication", err);
         sendJson(res, 401, { success: false, message: "Token Google tidak valid." });
+      }
+    })();
+    return;
+  }
+
+  // =========================
+  // LOGIN LINK EMAIL
+  // =========================
+  if (req.method === "POST" && req.url === "/api/auth/email") {
+    (async () => {
+      try {
+        const data = await readJsonBody(req);
+        const email = String(data.email || "").trim().toLowerCase();
+
+        if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          return sendJson(res, 400, { success: false, message: "Email tidak valid." });
+        }
+        if (!process.env.BREVO_API_KEY || !process.env.EMAIL_FROM) {
+          return sendJson(res, 503, { success: false, message: "Login email belum diaktifkan." });
+        }
+        if (Date.now() - (lastEmailSent.get(email) || 0) < 60000) {
+          return sendJson(res, 429, { success: false, message: "Tunggu 1 menit sebelum minta link lagi." });
+        }
+        lastEmailSent.set(email, Date.now());
+
+        await sendLoginEmail(email, `${APP_URL}/api/auth/email/verify?token=${createEmailToken(email)}`);
+        sendJson(res, 200, { success: true, message: "Link login sudah dikirim. Cek inbox atau folder spam." });
+      } catch (err) {
+        logError("Kirim link login", err);
+        sendJson(res, 500, { success: false, message: "Gagal mengirim email." });
+      }
+    })();
+    return;
+  }
+
+  if (req.method === "GET" && req.url.startsWith("/api/auth/email/verify?")) {
+    (async () => {
+      try {
+        const token = new URL(req.url, APP_URL).searchParams.get("token");
+        const user = await findOrCreateEmailUser(readEmailToken(token));
+
+        setCookie(res, SESSION_COOKIE, createSessionToken(user._id), { maxAgeMs: THIRTY_DAYS_MS });
+        setCookie(res, GUEST_COUNT_COOKIE, "0", { maxAgeMs: THIRTY_DAYS_MS });
+        res.writeHead(302, { Location: "/" });
+        res.end();
+      } catch (err) {
+        logError("Verifikasi link email", err);
+        res.writeHead(401, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end("Link tidak valid atau sudah kedaluwarsa. Minta link baru.");
       }
     })();
     return;

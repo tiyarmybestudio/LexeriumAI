@@ -505,6 +505,14 @@ textarea::placeholder { color: #555e78; }
 .login-card h3 { font-size: 17px; margin-bottom: 8px; }
 .login-card p { font-size: 12px; color: var(--muted); line-height: 1.7; margin-bottom: 20px; }
 .login-card #googleSignInBtn { display: flex; justify-content: center; }
+.email-login { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.email-login input, .email-login button, .email-login-open {
+  padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+  background: transparent; color: inherit; font: inherit; font-size: 13px;
+}
+.email-login button, .email-login-open { cursor: pointer; }
+.email-login p { margin: 0; }
+.email-login-open { margin-top: 10px; }
 
 .attach-btn, .mic-btn {
   width: 40px; height: 40px; border: none; border-radius: 11px;
@@ -748,6 +756,7 @@ textarea::placeholder { color: #555e78; }
           <div id="accountGuestBox" class="account-guest-box" style="display:none">
             <p id="accountGuestText">Login dengan Google untuk menyimpan riwayat chat dan sinkronkan profil kamu.</p>
             <div id="googleSignInBtnAccount"></div>
+            <button type="button" class="email-login-open" id="emailLoginOpen">Login lewat email</button>
           </div>
 
           <div id="accountInfoBox" class="account-info-box" style="display:none">
@@ -881,6 +890,11 @@ textarea::placeholder { color: #555e78; }
       <h3 id="loginTitle">Login untuk melanjutkan</h3>
       <p id="loginDesc">Kamu sudah mencoba Lexerium AI. Login dengan Google untuk terus chat dan menyimpan riwayat percakapanmu.</p>
       <div id="googleSignInBtn"></div>
+      <form id="emailLoginForm" class="email-login">
+        <input type="email" id="emailLoginInput" placeholder="email@contoh.com" aria-label="Email" autocomplete="email" required>
+        <button type="submit">Kirim link login</button>
+        <p id="emailLoginStatus" role="status"></p>
+      </form>
     </div>
   </div>
 
@@ -1754,6 +1768,23 @@ textarea::placeholder { color: #555e78; }
       google.accounts.id.renderButton(accountBtnContainer, { theme: "filled_blue", size: "large", width: 240 });
     }
   }
+
+  document.getElementById("emailLoginOpen").addEventListener("click", showLoginModal);
+  document.getElementById("emailLoginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const status = document.getElementById("emailLoginStatus");
+    status.textContent = "Mengirim...";
+    try {
+      const res = await fetch("/api/auth/email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: document.getElementById("emailLoginInput").value })
+      });
+      status.textContent = (await res.json()).message;
+    } catch (err) {
+      status.textContent = "Tidak bisa terhubung ke server.";
+    }
+  });
 
   async function handleGoogleCredential(response) {
     try {
