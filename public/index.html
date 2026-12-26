@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="google" content="notranslate">
 <title>Lexerium AI</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<meta name="theme-color" content="#05060b">
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -734,6 +738,14 @@ textarea::placeholder { color: #555e78; }
           </div>
 
           <div class="menu-list">
+            <button class="menu-item" id="installBtn" type="button">
+              <div class="menu-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"></path></svg>
+              </div>
+              <div class="menu-text"><strong>Install aplikasi</strong><span>Tambahkan ke layar utama</span></div>
+              <div class="menu-arrow">›</div>
+            </button>
+
             <button class="menu-item" data-panel="panel-account">
               <div class="menu-icon">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
@@ -1918,6 +1930,25 @@ textarea::placeholder { color: #555e78; }
 
   initGoogleSignIn();
   checkExistingSession();
+
+  const installBtn = document.getElementById("installBtn");
+  let installPrompt = null;
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+  if (matchMedia("(display-mode: standalone)").matches) installBtn.style.display = "none";
+  window.addEventListener("beforeinstallprompt", e => {
+    e.preventDefault();
+    installPrompt = e;
+  });
+  window.addEventListener("appinstalled", () => { installBtn.style.display = "none"; });
+  installBtn.addEventListener("click", async () => {
+    if (!installPrompt) {
+      alert("Buka menu browser (⋮ di Chrome, tombol Bagikan di Safari), lalu pilih \"Tambahkan ke layar utama\".");
+      return;
+    }
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    installPrompt = null;
+  });
 
   const modelPicker = document.getElementById("modelPicker");
   function renderModels(models) {

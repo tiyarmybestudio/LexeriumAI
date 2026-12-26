@@ -4,6 +4,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { chat, listModels } from "./ai.js";
+import { servePwa } from "./pwa.js";
 import { connectDB } from "./db.js";
 import {
   verifyGoogleCredential,
@@ -132,6 +133,14 @@ const server = http.createServer((req, res) => {
         logError("Daftar model", err);
         sendJson(res, 500, { success: false });
       });
+    return;
+  }
+
+  if (req.method === "GET" && ["/manifest.webmanifest", "/sw.js", "/icon.png", "/favicon.ico"].includes(req.url)) {
+    servePwa(req.url, res).catch(err => {
+      logError("PWA", err);
+      sendJson(res, 502, { success: false });
+    });
     return;
   }
 
