@@ -101,7 +101,7 @@ body::after {
 .brand h1 { font-size: 17px; letter-spacing: 1px; }
 .brand p { margin-top: 3px; color: var(--muted); font-size: 11px; }
 
-.header-right { display: flex; align-items: center; gap: 16px; }
+.header-right { display: flex; align-items: center; gap: 16px; min-width: 0; margin-left: 24px; }
 
 .model-picker { position: relative; min-width: 0; }
 .model-picker summary {
@@ -623,7 +623,8 @@ textarea::placeholder { color: #555e78; }
   .header { height: 65px; padding: 0 14px; }
   #brandTitle { font-size: 15px; white-space: nowrap; }
   #brandSubtitle { display: none; }
-  .model-picker summary span { max-width: 26vw; }
+  .model-picker summary span { max-width: 22vw; }
+  .header-right { gap: 10px; }
   .model-list { right: -48px; }
   .chat { padding: 18px 14px; }
   .message { max-width: 90%; }
@@ -656,7 +657,7 @@ textarea::placeholder { color: #555e78; }
 
       <div class="header-right">
         <details class="model-picker" id="modelPicker" data-value="lexerium">
-          <summary title="Pilih model AI"><span id="modelLabel">Lexerium AI (Qwen)</span></summary>
+          <summary title="Pilih model AI"><span id="modelLabel">Lexerium AI</span></summary>
           <div class="model-list" id="modelList"></div>
         </details>
         <button class="profile-btn" id="headerAvatar" title="Profile">U</button>
@@ -953,6 +954,42 @@ textarea::placeholder { color: #555e78; }
   // GANTI dengan Client ID dari Google Cloud Console (lihat panduan backend)
   const GOOGLE_CLIENT_ID = "336754790492-ulu55k8ps1opjph4kj124ctbughj55rt.apps.googleusercontent.com";
 
+  // Kecilkan foto di browser sebelum disimpan/dikirim, supaya cepat tampil.
+  function shrinkImage(dataUrl, max) {
+    return new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale) || 1;
+        canvas.height = Math.round(img.height * scale) || 1;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#fff"; // JPEG tidak punya transparansi
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const out = canvas.toDataURL("image/jpeg", 0.8);
+        resolve(out.length < dataUrl.length ? out : dataUrl);
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    });
+  }
+
+  function saveAvatar(dataUrl) {
+    avatarDataUrl = dataUrl;
+    localStorage.setItem("lx_avatar", dataUrl);
+    updateAvatarUI();
+    // Jika user sudah login, simpan avatar ke akun (MongoDB) lewat backend
+    if (isLoggedIn) {
+      fetch("/api/user/avatar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ avatar: dataUrl })
+      }).catch(err => console.error("Gagal menyimpan avatar ke server:", err));
+    }
+  }
+
   // ===== KIRIM FOTO =====
   let pendingImage = null;
   let pendingIsAudio = false;
@@ -973,8 +1010,8 @@ textarea::placeholder { color: #555e78; }
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => {
-      pendingImage = reader.result;
+    reader.onload = async () => {
+      pendingImage = await shrinkImage(reader.result, 1280);
       imagePreviewThumb.src = pendingImage;
       imagePreviewRow.classList.add("active");
     };
@@ -1521,20 +1558,7 @@ textarea::placeholder { color: #555e78; }
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => {
-      avatarDataUrl = reader.result;
-      localStorage.setItem("lx_avatar", avatarDataUrl);
-      updateAvatarUI();
-      // Jika user sudah login, simpan avatar ke akun (MongoDB) lewat backend
-      if (isLoggedIn) {
-        fetch("/api/user/avatar", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({ avatar: avatarDataUrl })
-        }).catch(err => console.error("Gagal menyimpan avatar ke server:", err));
-      }
-    };
+    reader.onload = async () => saveAvatar(await shrinkImage(reader.result, 256));
     reader.readAsDataURL(file);
   });
 
@@ -1860,6 +1884,9 @@ textarea::placeholder { color: #555e78; }
     if (user.avatar) {
       avatarDataUrl = user.avatar;
       localStorage.setItem("lx_avatar", avatarDataUrl);
+      if (user.avatar.startsWith("data:") && user.avatar.length > 100000) {
+        shrinkImage(user.avatar, 256).then(small => { if (small !== user.avatar) saveAvatar(small); });
+      }
     }
     updateAvatarUI();
     updateAccountPanelUI();
@@ -1911,7 +1938,7 @@ textarea::placeholder { color: #555e78; }
   document.addEventListener("click", e => {
     if (e.target.isConnected && !modelPicker.contains(e.target)) modelPicker.open = false;
   });
-  renderModels([{ id: "lexerium", label: "Lexerium AI (Qwen)" }]);
+  renderModels([{ id: "lexerium", label: "Lexerium AI" }]);
   fetch("/api/models").then(r => r.json()).then(data => {
     if (data.success) renderModels(data.models);
   }).catch(() => {}); // gagal: tetap pakai pilihan bawaan

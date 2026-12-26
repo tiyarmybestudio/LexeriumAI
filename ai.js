@@ -11,9 +11,9 @@ const NOT_CHAT = /embed|whisper|bge|stable-diffusion|tts|nvr|guard|rerank/i;
 export async function listModels() {
   const [o, k] = await Promise.allSettled([ovh.getModels(), kilo.getFreeModels()]);
   return [
-    { id: "lexerium", label: "Lexerium AI (Qwen)" },
-    ...(o.value || []).filter(m => !NOT_CHAT.test(m.id)).map(m => ({ id: `ovh:${m.id}`, label: `${m.id} (OVH)` })),
-    ...(k.value || []).map(m => ({ id: `kilo:${m.id}`, label: `${m.name} (Kilo)` })),
+    { id: "lexerium", label: "Lexerium AI" },
+    ...(o.value || []).filter(m => !NOT_CHAT.test(m.id)).map(m => ({ id: `ovh:${m.id}`, label: m.id })),
+    ...(k.value || []).map(m => ({ id: `kilo:${m.id}`, label: m.name.replace(/\s*\([^)]*\)/g, "") })),
   ];
 }
 
