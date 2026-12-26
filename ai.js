@@ -1,8 +1,6 @@
-import axios from "axios";
+import FreeAI from "./free-ai.cjs";
 
-const AI_URL = "https://api.rewind.ai/v1/chat/completions/";
-const TEXT_MODEL = process.env.AI_TEXT_MODEL || "qwen/qwen-2.5-7b-instruct";
-const VISION_MODEL = process.env.AI_VISION_MODEL || "qwen/qwen2.5-vl-7b-instruct";
+const ai = new FreeAI();
 
 // ===== JAWABAN TETAP UNTUK PERTANYAAN "SIAPA YANG MENCIPTAKANMU" =====
 // Kalau prompt cocok dengan salah satu pola ini, AI TIDAK dipanggil sama sekali —
@@ -64,15 +62,15 @@ export async function chat(prompt, options = {}) {
   }
 
   try {
-    let messages;
-    let model;
+    if (!imageDataUrl) {
+      const { answer } = await ai.chat(prompt);
+      return { success: true, response: answer };
+    }
 
-    if (imageDataUrl) {
-      // Format pesan multimodal (mengikuti konvensi OpenAI-compatible vision API).
-      // PENTING: pastikan model di AI_VISION_MODEL memang mendukung input gambar
-      // di provider yang kamu pakai — cek dokumentasi provider (rewind.ai) untuk formatnya.
-      model = VISION_MODEL;
-      messages = [
+    // FreeAI.chat hanya menerima teks, jadi gambar dikirim lewat request() langsung.
+    const data = await ai.request("POST", "/chat/completions", {
+      model: ai.defaultModel,
+      messages: [
         {
           role: "user",
           content: [
@@ -80,34 +78,17 @@ export async function chat(prompt, options = {}) {
             { type: "image_url", image_url: { url: imageDataUrl } },
           ],
         },
-      ];
-    } else {
-      model = TEXT_MODEL;
-      messages = [{ role: "user", content: prompt }];
-    }
+      ],
+      stream: false,
+    });
 
-    const response = await axios.post(
-      AI_URL,
-      { model, messages, stream: false },
-      { headers: { "Content-Type": "application/json" }, timeout: 60000 }
-    );
-
-    const result = response.data?.choices?.[0]?.message?.content;
-
+    const result = data?.choices?.[0]?.message?.content;
     if (!result) {
       return { success: false, message: "AI tidak memberikan response." };
     }
-
     return { success: true, response: result };
   } catch (error) {
-    console.error("AI ERROR:", error.response?.data || error.message);
-
-    return {
-      success: false,
-      message:
-        error.response?.data?.error?.message ||
-        error.message ||
-        "Gagal menghubungi AI.",
-    };
+    console.error("AI ERROR:", error.message);
+    return { success: false, message: error.message || "Gagal menghubungi AI." };
   }
 }
