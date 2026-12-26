@@ -103,16 +103,30 @@ body::after {
 
 .header-right { display: flex; align-items: center; gap: 16px; }
 
-.online {
-  display: flex; align-items: center; gap: 7px;
-  color: #8f9bb9; font-size: 11px;
-  text-transform: uppercase; letter-spacing: 1px;
+.model-picker { position: relative; min-width: 0; }
+.model-picker summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px;
+  padding: 9px 12px; border-radius: 10px; font-size: 12px;
+  border: 1px solid var(--border); color: var(--text);
+  background: linear-gradient(135deg, rgba(67,136,255,0.14), rgba(139,92,246,0.14));
 }
-
-.online-dot {
-  width: 7px; height: 7px; border-radius: 50%;
-  background: #35e58b; box-shadow: 0 0 10px #35e58b;
+.model-picker summary::-webkit-details-marker { display: none; }
+.model-picker summary span { max-width: 36vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-picker summary::after { content: "▾"; color: var(--cyan); }
+.model-picker[open] summary { border-color: var(--blue); box-shadow: 0 0 14px rgba(67,136,255,0.25); }
+.model-list {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 50;
+  width: min(300px, 78vw); max-height: 60vh; overflow-y: auto; padding: 6px;
+  border-radius: 14px; border: 1px solid var(--border); background: #0a0d19;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.7);
 }
+.model-list button {
+  display: block; width: 100%; padding: 10px 12px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--text); font: inherit; font-size: 12px;
+  text-align: left; cursor: pointer; overflow-wrap: anywhere;
+}
+.model-list button:hover, .model-list button:focus-visible { background: rgba(67,136,255,0.14); }
+.model-list button[aria-current="true"] { background: linear-gradient(135deg, rgba(48,113,235,0.6), rgba(112,67,207,0.6)); }
 
 .profile-btn {
   width: 38px; height: 38px;
@@ -219,6 +233,12 @@ body::after {
 }
 
 /* typing bubble - dibuat lebih kecil, hanya cukup untuk 3 titik */
+.bubble code { font-family: monospace; font-size: 13px; padding: 1px 5px; border-radius: 5px; background: rgba(0,0,0,0.4); }
+.bubble pre { margin: 6px 0; padding: 10px 12px; border-radius: 9px; background: rgba(0,0,0,0.45); border: 1px solid var(--border); overflow-x: auto; white-space: pre; }
+.bubble pre code { padding: 0; background: none; }
+.bubble .md-h { font-size: 15px; color: white; }
+.bubble blockquote { display: inline-block; border-left: 3px solid var(--blue); padding-left: 10px; color: #9aa5c4; }
+
 .bubble.typing-bubble {
   display: inline-flex;
   align-items: center;
@@ -248,11 +268,6 @@ body::after {
   border-top: 1px solid var(--border);
   background: rgba(3,5,12,0.45);
   flex-shrink: 0;
-}
-
-.model-select {
-  max-width: 100%; margin-bottom: 8px; padding: 6px 10px; border-radius: 10px;
-  border: 1px solid var(--border); background: var(--panel); color: inherit; font: inherit; font-size: 12px;
 }
 
 .input-box {
@@ -605,7 +620,11 @@ textarea::placeholder { color: #555e78; }
 @media (max-width: 600px) {
   body { overflow: hidden; }
   .app { width: 100vw; height: 100vh; margin: 0; border: none; border-radius: 0; }
-  .header { height: 65px; }
+  .header { height: 65px; padding: 0 14px; }
+  #brandTitle { font-size: 15px; white-space: nowrap; }
+  #brandSubtitle { display: none; }
+  .model-picker summary span { max-width: 26vw; }
+  .model-list { right: -48px; }
   .chat { padding: 18px 14px; }
   .message { max-width: 90%; }
   .welcome h2 { font-size: 22px; }
@@ -631,15 +650,15 @@ textarea::placeholder { color: #555e78; }
         </div>
         <div>
           <h1 id="brandTitle">Lexerium AI</h1>
-          <p id="brandSubtitle">AI ASSISTANT // ONLINE</p>
+          <p id="brandSubtitle">AI ASSISTANT</p>
         </div>
       </div>
 
       <div class="header-right">
-        <div class="online">
-          <span class="online-dot"></span>
-          <span id="onlineLabel">Online</span>
-        </div>
+        <details class="model-picker" id="modelPicker" data-value="lexerium">
+          <summary title="Pilih model AI"><span id="modelLabel">Lexerium AI (Qwen)</span></summary>
+          <div class="model-list" id="modelList"></div>
+        </details>
         <button class="profile-btn" id="headerAvatar" title="Profile">U</button>
       </div>
     </header>
@@ -658,9 +677,6 @@ textarea::placeholder { color: #555e78; }
       </main>
 
       <div class="input-area">
-        <select id="modelSelect" class="model-select" aria-label="Model AI">
-          <option value="lexerium">Lexerium AI (Qwen)</option>
-        </select>
         <div class="image-preview-row" id="imagePreviewRow">
           <div class="image-preview-chip">
             <img id="imagePreviewThumb" src="" alt="preview">
@@ -1033,8 +1049,7 @@ textarea::placeholder { color: #555e78; }
   const translations = {
     en: {
       brandTitle: "Lexerium AI",
-      brandSubtitle: "AI ASSISTANT // ONLINE",
-      online: "Online",
+      brandSubtitle: "AI ASSISTANT",
       welcomeHeadingHTML: 'Welcome to <span>Lexerium AI</span>',
       welcomeText: "Ask anything. Get answers, explanations, ideas, and assistance from your AI.",
       placeholder: "Message Lexerium AI...",
@@ -1088,8 +1103,7 @@ textarea::placeholder { color: #555e78; }
     },
     id: {
       brandTitle: "Lexerium AI",
-      brandSubtitle: "ASISTEN AI // ONLINE",
-      online: "Online",
+      brandSubtitle: "ASISTEN AI",
       welcomeHeadingHTML: 'Selamat datang di <span>Lexerium AI</span>',
       welcomeText: "Tanyakan apa saja. Dapatkan jawaban, penjelasan, ide, dan bantuan dari AI kamu.",
       placeholder: "Kirim pesan ke Lexerium AI...",
@@ -1169,7 +1183,6 @@ textarea::placeholder { color: #555e78; }
 
     document.getElementById("brandTitle").textContent = t.brandTitle;
     document.getElementById("brandSubtitle").textContent = t.brandSubtitle;
-    document.getElementById("onlineLabel").textContent = t.online;
     document.getElementById("welcomeHeading").innerHTML = t.welcomeHeadingHTML;
     document.getElementById("welcomeText").textContent = t.welcomeText;
     promptInput.placeholder = t.placeholder;
@@ -1562,6 +1575,26 @@ textarea::placeholder { color: #555e78; }
   });
 
   // ===== CHAT LOGIC (fungsi inti tidak diubah) =====
+  // Semua HTML di-escape dulu, baru tag markdown ditambahkan: aman dari XSS.
+  function renderMarkdown(src) {
+    const code = [];
+    const keep = html => "\u0000" + (code.push(html) - 1) + "\u0000";
+    return src.replace(/\u0000/g, "")
+      .replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";")
+      .replace(/```[\w+-]*\n?([\s\S]*?)```/g, (_, c) => keep("<pre><code>" + c + "</code></pre>"))
+      .replace(/`([^`\n]+)`/g, (_, c) => keep("<code>" + c + "</code>"))
+      .replace(/^#{1,6} +(.+)$/gm, '<strong class="md-h">$1</strong>')
+      .replace(/^&#62; ?(.*)$/gm, "<blockquote>$1</blockquote>")
+      .replace(/^(\s*)[*-] +/gm, "$1• ")
+      .replace(/\*\*\*(?!\s)(.+?)\*\*\*/g, "<strong><em>$1</em></strong>")
+      .replace(/\*\*(?!\s)(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/(?<!\w)__(?!\s)(.+?)__(?!\w)/g, "<strong>$1</strong>")
+      .replace(/\*(?![\s*])([^*\n]+?)(?<!\s)\*/g, "<em>$1</em>")
+      .replace(/(?<!\w)_(?![\s_])([^_\n]+?)(?<!\s)_(?!\w)/g, "<em>$1</em>")
+      .replace(/~~(.+?)~~/g, "<del>$1</del>")
+      .replace(/\u0000(\d+)\u0000/g, (_, i) => code[i]);
+  }
+
   function addMessage(text, type, opts = {}) {
     const welcome = document.getElementById("welcome");
     if (welcome) welcome.remove();
@@ -1610,7 +1643,8 @@ textarea::placeholder { color: #555e78; }
       const textNode = document.createElement("div");
       textNode.style.whiteSpace = "pre-wrap";
       textNode.style.overflowWrap = "anywhere";
-      textNode.textContent = text;
+      if (type === "ai") textNode.innerHTML = renderMarkdown(text);
+      else textNode.textContent = text;
       bubble.appendChild(textNode);
     }
 
@@ -1670,7 +1704,7 @@ textarea::placeholder { color: #555e78; }
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ prompt: prompt, image: imageToSend, isAudio: audioFlag, conversationId: currentConversationId, model: document.getElementById("modelSelect").value })
+        body: JSON.stringify({ prompt: prompt, image: imageToSend, isAudio: audioFlag, conversationId: currentConversationId, model: modelPicker.dataset.value })
       });
 
       const data = await response.json();
@@ -1858,10 +1892,28 @@ textarea::placeholder { color: #555e78; }
   initGoogleSignIn();
   checkExistingSession();
 
+  const modelPicker = document.getElementById("modelPicker");
+  function renderModels(models) {
+    document.getElementById("modelList").replaceChildren(...models.map(m => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.textContent = m.label;
+      item.setAttribute("aria-current", m.id === modelPicker.dataset.value);
+      item.addEventListener("click", () => {
+        modelPicker.dataset.value = m.id;
+        document.getElementById("modelLabel").textContent = m.label;
+        modelPicker.open = false;
+        renderModels(models);
+      });
+      return item;
+    }));
+  }
+  document.addEventListener("click", e => {
+    if (e.target.isConnected && !modelPicker.contains(e.target)) modelPicker.open = false;
+  });
+  renderModels([{ id: "lexerium", label: "Lexerium AI (Qwen)" }]);
   fetch("/api/models").then(r => r.json()).then(data => {
-    if (data.success) {
-      document.getElementById("modelSelect").replaceChildren(...data.models.map(m => new Option(m.label, m.id)));
-    }
+    if (data.success) renderModels(data.models);
   }).catch(() => {}); // gagal: tetap pakai pilihan bawaan
 
   // init
