@@ -1,6 +1,34 @@
 import FreeAI from "./free-ai.cjs";
+import FreeAIOVH from "./free-ai-ovh.cjs";
 
-const ai = new FreeAI();
+const kilo = new FreeAI();
+const ovh = new FreeAIOVH();
+
+// Model "Lexerium AI": Qwen dulu. OVH anonim cuma 2 request/menit, jadi ada cadangan.
+const LEXERIUM_MODELS = ["ovh:Qwen3.6-27B", "ovh:Qwen3.5-9B", "kilo:kilo-auto/free"];
+const NOT_CHAT = /embed|whisper|bge|stable-diffusion|tts|nvr|guard|rerank/i;
+
+export async function listModels() {
+  const [o, k] = await Promise.allSettled([ovh.getModels(), kilo.getFreeModels()]);
+  return [
+    { id: "lexerium", label: "Lexerium AI (Qwen)" },
+    ...(o.value || []).filter(m => !NOT_CHAT.test(m.id)).map(m => ({ id: `ovh:${m.id}`, label: `${m.id} (OVH)` })),
+    ...(k.value || []).map(m => ({ id: `kilo:${m.id}`, label: `${m.name} (Kilo)` })),
+  ];
+}
+
+async function ask(id, content) {
+  const provider = id.startsWith("ovh:") ? ovh : kilo;
+  const data = await provider.request("POST", "/chat/completions", {
+    model: id.slice(id.indexOf(":") + 1),
+    messages: [{ role: "user", content }],
+    stream: false,
+  });
+  // Qwen bisa menyertakan blok <think>, jangan ditampilkan.
+  const reply = data?.choices?.[0]?.message?.content?.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+  if (!reply) throw new Error("AI tidak memberikan response.");
+  return reply;
+}
 
 // ===== JAWABAN TETAP UNTUK PERTANYAAN "SIAPA YANG MENCIPTAKANMU" =====
 // Kalau prompt cocok dengan salah satu pola ini, AI TIDAK dipanggil sama sekali —
@@ -48,9 +76,10 @@ function matchesCreatorQuestion(prompt) {
 }
 
 // ===== CHAT UTAMA =====
-// options.imageDataUrl: base64 data URL gambar (opsional) — jika ada, dikirim ke model vision
+// options.imageDataUrl: base64 data URL gambar (opsional)
+// options.model: id dari listModels(), default "lexerium"
 export async function chat(prompt, options = {}) {
-  const { imageDataUrl } = options;
+  const { imageDataUrl, model = "lexerium" } = options;
 
   if (!prompt?.trim() && !imageDataUrl) {
     return { success: false, message: "Prompt tidak boleh kosong." };
@@ -61,34 +90,30 @@ export async function chat(prompt, options = {}) {
     return { success: true, response: CREATOR_ANSWER };
   }
 
+  const content = imageDataUrl
+    ? [
+        { type: "text", text: prompt?.trim() || "Tolong jelaskan gambar ini." },
+        { type: "image_url", image_url: { url: imageDataUrl } },
+      ]
+    : prompt.trim();
+
   try {
-    if (!imageDataUrl) {
-      const { answer } = await ai.chat(prompt);
-      return { success: true, response: answer };
+    // Model pilihan user harus ada di daftar.
+    if (model !== "lexerium" && !(await listModels()).some(m => m.id === model)) {
+      return { success: false, message: "Model tidak tersedia." };
     }
 
-    // FreeAI.chat hanya menerima teks, jadi gambar dikirim lewat request() langsung.
-    const data = await ai.request("POST", "/chat/completions", {
-      model: ai.defaultModel,
-      messages: [
-        {
-          role: "user",
-          content: [
-            { type: "text", text: prompt?.trim() || "Tolong jelaskan gambar ini." },
-            { type: "image_url", image_url: { url: imageDataUrl } },
-          ],
-        },
-      ],
-      stream: false,
-    });
-
-    const result = data?.choices?.[0]?.message?.content;
-    if (!result) {
-      return { success: false, message: "AI tidak memberikan response." };
+    let lastError;
+    for (const id of model === "lexerium" ? LEXERIUM_MODELS : [model]) {
+      try {
+        return { success: true, response: await ask(id, content) };
+      } catch (error) {
+        lastError = error;
+        console.error("AI ERROR:", id, error.message);
+      }
     }
-    return { success: true, response: result };
+    throw lastError;
   } catch (error) {
-    console.error("AI ERROR:", error.message);
     return { success: false, message: error.message || "Gagal menghubungi AI." };
   }
 }

@@ -3,7 +3,7 @@ import http from "http";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { chat } from "./ai.js";
+import { chat, listModels } from "./ai.js";
 import { connectDB } from "./db.js";
 import {
   verifyGoogleCredential,
@@ -122,6 +122,16 @@ const server = http.createServer((req, res) => {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       res.end(data);
     });
+    return;
+  }
+
+  if (req.method === "GET" && req.url === "/api/models") {
+    listModels()
+      .then(models => sendJson(res, 200, { success: true, models }))
+      .catch(err => {
+        logError("Daftar model", err);
+        sendJson(res, 500, { success: false });
+      });
     return;
   }
 
@@ -416,7 +426,7 @@ const server = http.createServer((req, res) => {
         }
 
         logInfo("Chat", "Mengirim request ke AI");
-        const result = await chat(data.prompt, { imageDataUrl: data.image });
+        const result = await chat(data.prompt, { imageDataUrl: data.image, model: data.model });
         logInfo("Chat", `AI selesai. Success: ${result.success}`);
 
         let conversationId = null;

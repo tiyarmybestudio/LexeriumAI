@@ -250,6 +250,11 @@ body::after {
   flex-shrink: 0;
 }
 
+.model-select {
+  max-width: 100%; margin-bottom: 8px; padding: 6px 10px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--panel); color: inherit; font: inherit; font-size: 12px;
+}
+
 .input-box {
   display: flex; align-items: flex-end; gap: 9px;
   padding: 7px;
@@ -653,6 +658,9 @@ textarea::placeholder { color: #555e78; }
       </main>
 
       <div class="input-area">
+        <select id="modelSelect" class="model-select" aria-label="Model AI">
+          <option value="lexerium">Lexerium AI (Qwen)</option>
+        </select>
         <div class="image-preview-row" id="imagePreviewRow">
           <div class="image-preview-chip">
             <img id="imagePreviewThumb" src="" alt="preview">
@@ -1662,7 +1670,7 @@ textarea::placeholder { color: #555e78; }
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ prompt: prompt, image: imageToSend, isAudio: audioFlag, conversationId: currentConversationId })
+        body: JSON.stringify({ prompt: prompt, image: imageToSend, isAudio: audioFlag, conversationId: currentConversationId, model: document.getElementById("modelSelect").value })
       });
 
       const data = await response.json();
@@ -1849,6 +1857,12 @@ textarea::placeholder { color: #555e78; }
 
   initGoogleSignIn();
   checkExistingSession();
+
+  fetch("/api/models").then(r => r.json()).then(data => {
+    if (data.success) {
+      document.getElementById("modelSelect").replaceChildren(...data.models.map(m => new Option(m.label, m.id)));
+    }
+  }).catch(() => {}); // gagal: tetap pakai pilihan bawaan
 
   // init
   updateAvatarUI();
